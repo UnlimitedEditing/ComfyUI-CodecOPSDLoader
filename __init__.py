@@ -32,4 +32,9 @@ _mod = importlib.util.module_from_spec(_spec)
 sys.modules["codecopsd_comfy"] = _mod
 _spec.loader.exec_module(_mod)
 comfy_entrypoint = _mod.comfy_entrypoint
+
+# CodecOPSD's bf16 VLM attention raised "cuDNN Frontend error: No valid execution plans built" (RTX 4090, torch 2.11
+# cu130, 2026-12-08). The other SDPA backends handle it.
+import torch
+torch.backends.cuda.enable_cudnn_sdp(False)
 __all__ = ["comfy_entrypoint"]
