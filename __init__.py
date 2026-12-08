@@ -34,7 +34,21 @@ _spec.loader.exec_module(_mod)
 comfy_entrypoint = _mod.comfy_entrypoint
 
 # CodecOPSD's bf16 VLM attention raised "cuDNN Frontend error: No valid execution plans built" (RTX 4090, torch 2.11
-# cu130, 2026-12-08). The other SDPA backends handle it.
+# cu130, 2026-12-08). A global enable_cudnn_sdp(False) at import did not hold, so limit the backends around the encode.
+import logging
 import torch
-torch.backends.cuda.enable_cudnn_sdp(False)
+from torch.nn.attention import SDPBackend, sdpa_kernel
+
+_Enc = sys.modules["codecopsd_comfy.nodes"].CodecOPSDRef2VAEncode
+_orig = _Enc.execute.__func__
+
+
+def _execute(cls, *args, **kwargs):
+    logging.info("[CodecOPSDLoader] encode with cuDNN attention off")
+    with sdpa_kernel([SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH]):
+        return _orig(cls, *args, **kwargs)
+
+
+_Enc.execute = classmethod(_execute)
+
 __all__ = ["comfy_entrypoint"]
