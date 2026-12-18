@@ -33,20 +33,30 @@ sys.modules["codecopsd_comfy"] = _mod
 _spec.loader.exec_module(_mod)
 comfy_entrypoint = _mod.comfy_entrypoint
 
-# CodecOPSD's bf16 VLM attention raised "cuDNN Frontend error: No valid execution plans built" (RTX 4090, torch 2.11
-# cu130, 2026-12-08). A global enable_cudnn_sdp(False) at import did not hold, so limit the backends around the encode.
+# CodecOPSD's bf16 VLM attention (GQA + mask) raised "cuDNN Frontend error: No valid execution plans built" on an RTX 4090
+# with torch 2.11 cu130 (2026-12-08). ComfyUI's comfy.ops.scaled_dot_product_attention opens its own
+# sdpa_kernel(SDPA_BACKEND_PRIORITY, set_priority=True), which overrides any outer context, so the only lever is that
+# list. Drop CUDNN_ATTENTION from it while the encode node runs (the DiT keeps it), then put it back.
 import logging
 import torch
-from torch.nn.attention import SDPBackend, sdpa_kernel
+from torch.nn.attention import SDPBackend
 
 _Enc = sys.modules["codecopsd_comfy.nodes"].CodecOPSDRef2VAEncode
 _orig = _Enc.execute.__func__
 
 
 def _execute(cls, *args, **kwargs):
-    logging.info("[CodecOPSDLoader] encode with cuDNN attention off")
-    with sdpa_kernel([SDPBackend.FLASH_ATTENTION, SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH]):
+    import comfy.ops as cops
+    prio = getattr(cops, "SDPA_BACKEND_PRIORITY", None)
+    if prio is None:
         return _orig(cls, *args, **kwargs)
+    saved = list(prio)
+    prio[:] = [b for b in prio if b != SDPBackend.CUDNN_ATTENTION]
+    logging.info("[CodecOPSDLoader] encode with cuDNN attention removed from the SDPA priority list")
+    try:
+        return _orig(cls, *args, **kwargs)
+    finally:
+        prio[:] = saved
 
 
 _Enc.execute = classmethod(_execute)
