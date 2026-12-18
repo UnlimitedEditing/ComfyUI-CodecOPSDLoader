@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 _REPO = "https://github.com/Kiteretsu77/CodecOPSD"
-_COMMIT = "bae7954c77f23c68a7d07f569b9525136d8341bb"
+_COMMIT = "67ecb1ec2bce67e5fdf75e7c4f37d8ced4da6ede"
 _ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_upstream")
 _PKG = os.path.join(_ROOT, "comfyui")
 
